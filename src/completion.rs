@@ -137,3 +137,71 @@ impl Completer for CommandCompleter {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::RefCell, collections::HashMap, rc::Rc};
+
+    use clap::{CommandFactory as _, Parser};
+    use rustyline::{history::MemHistory, Context};
+
+    use crate::console::Command;
+
+    use super::*;
+
+    fn build_completer() -> CommandCompleter {
+        struct TestCommand1 {}
+
+        #[derive(Parser)]
+        struct TestCommand1Args {}
+        impl Command for TestCommand1 {
+            fn get_name(&self) -> String {
+                String::from("test-command-1")
+            }
+
+            fn get_parser(&self) -> clap::Command {
+                TestCommand1Args::command()
+            }
+
+            fn execute(
+                &self,
+                _args: clap::ArgMatches,
+                _stdin: &str,
+                _stdout: &mut dyn std::fmt::Write,
+            ) -> Result<(), Box<dyn std::error::Error>> {
+                todo!()
+            }
+        }
+
+        let mut commands: HashMap<String, Box<dyn Command>> = HashMap::new();
+        commands.insert(String::from("test-command-1"), Box::new(TestCommand1 {}));
+        CommandCompleter::new(Rc::new(RefCell::new(commands)))
+    }
+
+    macro_rules! setup {
+        ($completer_name:ident, $ctx_name:ident) => {
+            let $completer_name = build_completer();
+            let history = MemHistory::new();
+            let $ctx_name = Context::new(&history);
+        };
+    }
+
+    fn pairs_equal(lhs: Vec<Pair>, rhs: Vec<Pair>) -> bool {
+        lhs.iter()
+            .zip(rhs)
+            .all(|(a, b)| a.display == b.display && a.replacement == b.replacement)
+    }
+
+    #[test]
+    fn test_empty() {
+        setup!(completer, context);
+        assert!(completer.complete("", 0, &context).is_ok_and(|x| x.0 == 12
+            && pairs_equal(
+                x.1,
+                vec![Pair {
+                    display: String::from("test-command-1"),
+                    replacement: String::from("test-command-1")
+                }]
+            )),);
+    }
+}
